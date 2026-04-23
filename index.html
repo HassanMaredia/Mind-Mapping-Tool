@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no"
+    />
+    <title>MindMap Canvas - Adaptive Nodes | Interactive Workspace</title>
+    <!-- Cytoscape.js CDN -->
+    <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
+    <!-- Dagre & extension for auto-layout -->
+    <script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+    <script src="https://unpkg.com/cytoscape-dagre@2.5.0/cytoscape-dagre.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family:
+          "Inter",
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        background: #f4f6fa;
+        overflow: hidden;
+        height: 100vh;
+        width: 100vw;
+      }
+
+      #app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        width: 100%;
+        position: relative;
+      }
+
+      .toolbar {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(12px);
+        border-radius: 48px;
+        padding: 8px 20px;
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+        z-index: 20;
+        border: 1px solid rgba(255, 255, 255, 0.5);
+        font-weight: 500;
+      }
+
+      .toolbar button,
+      .toolbar label {
+        background: white;
+        border: none;
+        padding: 8px 16px;
+        border-radius: 32px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .toolbar button:hover {
+        background: #eef2ff;
+        transform: scale(0.97);
+      }
+
+      .toolbar button:active {
+        background: #d9e2ef;
+      }
+
+      .dark-toggle {
+        background: #1e293b;
+        color: white;
+      }
+
+      .dark-toggle:hover {
+        background: #0f172a;
+      }
+
+      .side-panel {
+        position: fixed;
+        right: 20px;
+        top: 80px;
+        width: 270px;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(8px);
+        border-radius: 24px;
+        padding: 18px;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.15);
+        z-index: 20;
+        border: 1px solid rgba(0, 0, 0, 0.05);
+        transition: all 0.2s;
+      }
+
+      .side-panel h3 {
+        font-size: 16px;
+        margin-bottom: 12px;
+        font-weight: 600;
+        border-left: 3px solid #3b82f6;
+        padding-left: 10px;
+      }
+
+      .node-detail {
+        font-size: 14px;
+        word-break: break-word;
+      }
+
+      .node-detail p {
+        margin: 8px 0;
+      }
+
+      #selectedNodeId {
+        font-weight: 600;
+        color: #2563eb;
+      }
+
+      hr {
+        margin: 12px 0;
+        border: none;
+        border-top: 1px solid #ddd;
+      }
+
+      #cy {
+        width: 100%;
+        height: 100%;
+        background: #fafcff;
+        transition: background 0.2s;
+        cursor: grab;
+      }
+
+      #cy:active {
+        cursor: grabbing;
+      }
+
+      body.dark #cy {
+        background: #111827;
+      }
+
+      body.dark .toolbar {
+        background: rgba(30, 41, 59, 0.95);
+        backdrop-filter: blur(12px);
+        border-color: #334155;
+      }
+
+      body.dark .toolbar button,
+      body.dark .toolbar label {
+        background: #1e293b;
+        color: #e2e8f0;
+        box-shadow: none;
+      }
+
+      body.dark .toolbar button:hover {
+        background: #334155;
+      }
+
+      body.dark .side-panel {
+        background: rgba(30, 41, 59, 0.95);
+        color: #e2e8f0;
+        border-color: #334155;
+      }
+
+      body.dark .side-panel h3 {
+        border-left-color: #60a5fa;
+      }
+
+      @media (max-width: 720px) {
+        .toolbar {
+          gap: 8px;
+          padding: 6px 14px;
+          top: 12px;
+        }
+        .toolbar button,
+        .toolbar label {
+          padding: 5px 10px;
+          font-size: 12px;
+        }
+        .side-panel {
+          width: 240px;
+          top: 70px;
+          right: 10px;
+          padding: 12px;
+          font-size: 12px;
+        }
+      }
+
+      input[type="file"] {
+        display: none;
+      }
+      .file-label {
+        background: white;
+        padding: 8px 16px;
+        border-radius: 32px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="toolbar">
+        <button id="addNodeBtn" title="Add child to selected node (Enter)">
+          ➕ Add Node
+        </button>
+        <button id="editNodeBtn" title="Edit selected node (E)">✏️ Edit</button>
+        <button id="deleteNodeBtn" title="Delete selected node (Del)">
+          🗑️ Delete
+        </button>
+        <button
+          id="connectBtn"
+          title="Connect two nodes (click source then target)"
+        >
+          🔗 Connect
+        </button>
+        <button
+          id="collapseExpandBtn"
+          title="Collapse/Expand children of selected"
+        >
+          📂 Collapse/Expand
+        </button>
+        <button id="autoLayoutBtn" title="Auto-layout graph (dagre)">
+          🌀 Auto Layout
+        </button>
+        <button id="fitGraphBtn" title="Fit graph to screen">
+          🖥️ Fit View
+        </button>
+        <button id="resetZoomBtn" title="Reset zoom">🔍 Reset Zoom</button>
+        <button id="darkModeToggle" class="dark-toggle">🌙 Dark Mode</button>
+        <button id="exportBtn">💾 Export JSON</button>
+        <label for="importFile" class="file-label">📂 Import JSON</label>
+        <input type="file" id="importFile" accept=".json" />
+      </div>
+      <div class="side-panel">
+        <h3>📌 Node Details</h3>
+        <div class="node-detail" id="nodeDetailPanel">
+          <p><strong>Selected:</strong> <span id="selectedNodeId">—</span></p>
+          <p><strong>Text:</strong> <span id="selectedNodeText">—</span></p>
+          <p><em>Click node to select</em></p>
+          <hr />
+          <p>
+            💡 Tips:<br />• Enter: add child<br />• Delete: remove node<br />•
+            E: edit text<br />• Drag to pan | wheel zoom
+          </p>
+        </div>
+      </div>
+      <div id="cy"></div>
+    </div>
+
+    <script>
+      (function () {
+        function computeNodeDimensions(text) {
+          const charWidth = 8;
+          const basePadding = 40;
+          let textLength = (text || "Node").length;
+          let width = Math.min(
+            280,
+            Math.max(100, textLength * charWidth + basePadding),
+          );
+          let height = 50;
+          if (text.includes("\n") || textLength > 30) {
+            let lines = text.split("\n").length;
+            height = Math.min(100, 44 + lines * 16);
+          } else if (textLength > 35) {
+            height = 58;
+          }
+          return { width: Math.round(width), height: Math.round(height) };
+        }
+
+        function updateNodeStyles(cyInstance) {
+          if (!cyInstance) return;
+          cyInstance.nodes().forEach((node) => {
+            const label = node.data("label") || "Node";
+            const { width, height } = computeNodeDimensions(label);
+            node.style("width", `${width}px`);
+            node.style("height", `${height}px`);
+            node.style("text-max-width", `${width - 20}px`);
+          });
+        }
+
+        if (
+          typeof cytoscape !== "undefined" &&
+          typeof cytoscapeDagre !== "undefined"
+        ) {
+          cytoscapeDagre(cytoscape);
+        }
+
+        let nodes = [
+          { data: { id: "root", label: "🌳 Central Mind Map" } },
+          { data: { id: "child1", label: "📌 Creative Concept Alpha" } },
+          { data: { id: "child2", label: "⚡ Engineering & Architecture" } },
+          { data: { id: "child3", label: "🎯 Business Strategy & Growth" } },
+          {
+            data: { id: "sub1", label: "🔍 Deep dive: Implementation details" },
+          },
+          {
+            data: {
+              id: "sub2",
+              label: "💡 Innovative approach to solve problems",
+            },
+          },
+          { data: { id: "sub3", label: "📈 Metrics & KPIs" } },
+        ];
+        let edges = [
+          { data: { id: "e1", source: "root", target: "child1" } },
+          { data: { id: "e2", source: "root", target: "child2" } },
+          { data: { id: "e3", source: "root", target: "child3" } },
+          { data: { id: "e4", source: "child1", target: "sub1" } },
+          { data: { id: "e5", source: "child2", target: "sub2" } },
+          { data: { id: "e6", source: "child3", target: "sub3" } },
+        ];
+
+        let collapsedNodes = new Set();
+        let cy = null;
+        let selectedNodeId = null;
+        let connectSource = null;
+        let isRendering = false;
+
+        function updateSidePanel(nodeId) {
+          const idSpan = document.getElementById("selectedNodeId");
+          const textSpan = document.getElementById("selectedNodeText");
+          if (!nodeId || !cy) {
+            idSpan.innerText = "—";
+            textSpan.innerText = "—";
+            return;
+          }
+          const node = cy.getElementById(nodeId);
+          if (node.length) {
+            idSpan.innerText = nodeId;
+            textSpan.innerText = node.data("label") || "untitled";
+          } else {
+            idSpan.innerText = "—";
+            textSpan.innerText = "—";
+          }
+        }
+
+        function applyCollapsedState() {
+          if (!cy) return;
+          cy.nodes().forEach((n) => n.style("display", "element"));
+          collapsedNodes.forEach((cid) => {
+            const node = cy.getElementById(cid);
+            if (node.length && node.descendants().length > 0) {
+              node
+                .descendants()
+                .forEach((desc) => desc.style("display", "none"));
+            }
+          });
+        }
+
+        function renderGraph() {
+          if (!cy || isRendering) return;
+          isRendering = true;
+          const currentZoom = cy.zoom();
+          const currentPan = cy.pan();
+          cy.elements().remove();
+          cy.add(nodes);
+          cy.add(edges);
+          setTimeout(() => {
+            updateNodeStyles(cy);
+            applyCollapsedState();
+            cy.style().update();
+            if (currentZoom && currentPan) {
+              cy.viewport({ zoom: currentZoom, pan: currentPan });
+            }
+            if (selectedNodeId && cy.getElementById(selectedNodeId).length) {
+              cy.getElementById(selectedNodeId).select();
+              updateSidePanel(selectedNodeId);
+            } else {
+              selectedNodeId = null;
+              updateSidePanel(null);
+            }
+            isRendering = false;
+          }, 10);
+        }
+
+        function addChildToSelected() {
+          if (!selectedNodeId) {
+            alert("Please select a parent node first.");
+            return;
+          }
+          const parentNode = cy.getElementById(selectedNodeId);
+          if (!parentNode.length) return;
+          const newId = `node_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+          const newLabel = "New idea";
+          nodes.push({ data: { id: newId, label: newLabel } });
+          const edgeId = `edge_${selectedNodeId}_${newId}`;
+          edges.push({
+            data: { id: edgeId, source: selectedNodeId, target: newId },
+          });
+          renderGraph();
+          setTimeout(() => {
+            cy.getElementById(newId).select();
+            selectedNodeId = newId;
+            updateSidePanel(newId);
+            cy.fit(cy.getElementById(newId), 50);
+          }, 50);
+        }
+
+        function editSelectedNode() {
+          if (!selectedNodeId) {
+            alert("No node selected.");
+            return;
+          }
+          const node = cy.getElementById(selectedNodeId);
+          if (!node.length) return;
+          const currentLabel = node.data("label");
+          const newLabel = prompt("Edit node text:", currentLabel);
+          if (newLabel && newLabel.trim() !== "") {
+            node.data("label", newLabel.trim());
+            const nodeObj = nodes.find((n) => n.data.id === selectedNodeId);
+            if (nodeObj) nodeObj.data.label = newLabel.trim();
+            const { width, height } = computeNodeDimensions(newLabel.trim());
+            node.style("width", `${width}px`);
+            node.style("height", `${height}px`);
+            node.style("text-max-width", `${width - 20}px`);
+            updateSidePanel(selectedNodeId);
+            cy.style().update();
+          }
+        }
+
+        function deleteSelectedNode() {
+          if (!selectedNodeId) {
+            alert("No node selected.");
+            return;
+          }
+          if (selectedNodeId === "root") {
+            alert("Cannot delete the root node.");
+            return;
+          }
+          const nodeToDelete = cy.getElementById(selectedNodeId);
+          if (!nodeToDelete.length) return;
+          const incidentEdges = nodeToDelete.connectedEdges();
+          incidentEdges.forEach((edge) => {
+            const idx = edges.findIndex((e) => e.data.id === edge.id());
+            if (idx !== -1) edges.splice(idx, 1);
+          });
+          const nodeIdx = nodes.findIndex((n) => n.data.id === selectedNodeId);
+          if (nodeIdx !== -1) nodes.splice(nodeIdx, 1);
+          collapsedNodes.delete(selectedNodeId);
+          const parentEdge = incidentEdges.filter(
+            (edge) => edge.target().id() === selectedNodeId,
+          )[0];
+          let newSelected = "root";
+          if (parentEdge) newSelected = parentEdge.source().id();
+          renderGraph();
+          setTimeout(() => {
+            if (newSelected && cy.getElementById(newSelected).length) {
+              cy.getElementById(newSelected).select();
+              selectedNodeId = newSelected;
+              updateSidePanel(newSelected);
+            } else {
+              selectedNodeId = null;
+              updateSidePanel(null);
+            }
+          }, 50);
+        }
+
+        function toggleCollapseExpand() {
+          if (!selectedNodeId) {
+            alert("Select a node first.");
+            return;
+          }
+          const node = cy.getElementById(selectedNodeId);
+          if (!node.length) return;
+          if (collapsedNodes.has(selectedNodeId)) {
+            node
+              .descendants()
+              .forEach((desc) => desc.style("display", "element"));
+            collapsedNodes.delete(selectedNodeId);
+          } else {
+            if (node.children().length > 0) {
+              node
+                .descendants()
+                .forEach((desc) => desc.style("display", "none"));
+              collapsedNodes.add(selectedNodeId);
+            } else {
+              alert("Node has no children to collapse.");
+            }
+          }
+        }
+
+        function initConnectMode() {
+          if (!cy) return;
+          alert("Connect mode: Click a source node, then click a target node.");
+          connectSource = null;
+          const handleFirstClick = (e) => {
+            connectSource = e.target;
+            connectSource.style("border-color", "#f97316");
+            connectSource.style("border-width", "4px");
+            alert(`Source selected. Now click target node.`);
+
+            const handleSecondClick = (ev) => {
+              const target = ev.target;
+              if (connectSource.id() === target.id()) {
+                alert("Cannot connect node to itself.");
+              } else {
+                const existingEdge = cy
+                  .edges()
+                  .some(
+                    (edge) =>
+                      edge.source().id() === connectSource.id() &&
+                      edge.target().id() === target.id(),
+                  );
+                if (existingEdge) {
+                  alert("Edge already exists between these nodes.");
+                } else {
+                  const newEdgeId = `edge_${connectSource.id()}_${target.id()}`;
+                  edges.push({
+                    data: {
+                      id: newEdgeId,
+                      source: connectSource.id(),
+                      target: target.id(),
+                    },
+                  });
+                  renderGraph();
+                }
+              }
+              connectSource.style("border-color", "");
+              connectSource = null;
+              cy.off("tap", "node", handleSecondClick);
+              cy.off("tap", "node", handleFirstClick);
+            };
+
+            cy.one("tap", "node", handleSecondClick);
+            cy.off("tap", "node", handleFirstClick);
+          };
+          cy.one("tap", "node", handleFirstClick);
+          setTimeout(() => {
+            if (connectSource) {
+              connectSource.style("border-color", "");
+              connectSource = null;
+              alert("Connect mode timed out.");
+            }
+          }, 15000);
+        }
+
+        function applyAutoLayout() {
+          if (!cy) return;
+          try {
+            cy.layout({
+              name: "dagre",
+              rankDir: "TB",
+              nodeSep: 70,
+              edgeSep: 30,
+              rankSep: 90,
+              animate: true,
+              animationDuration: 400,
+              fit: true,
+              padding: 50,
+            }).run();
+            setTimeout(() => {
+              updateNodeStyles(cy);
+              cy.style().update();
+            }, 100);
+          } catch (e) {
+            cy.layout({ name: "grid", fit: true, padding: 40 }).run();
+            setTimeout(() => updateNodeStyles(cy), 100);
+          }
+        }
+
+        function fitGraph() {
+          if (cy) cy.fit(40);
+          setTimeout(() => updateNodeStyles(cy), 50);
+        }
+
+        function resetZoom() {
+          if (cy) cy.reset();
+          setTimeout(() => updateNodeStyles(cy), 50);
+        }
+
+        function exportGraph() {
+          const exportData = {
+            nodes: nodes.map((n) => ({ id: n.data.id, label: n.data.label })),
+            edges: edges.map((e) => ({
+              id: e.data.id,
+              source: e.data.source,
+              target: e.data.target,
+            })),
+            collapsed: Array.from(collapsedNodes),
+          };
+          const dataStr = JSON.stringify(exportData, null, 2);
+          const blob = new Blob([dataStr], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `mindmap_${new Date().toISOString().slice(0, 19)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
+
+        function importGraph(file) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            try {
+              const data = JSON.parse(e.target.result);
+              if (
+                data.nodes &&
+                Array.isArray(data.nodes) &&
+                data.edges &&
+                Array.isArray(data.edges)
+              ) {
+                nodes = data.nodes.map((n) => ({
+                  data: { id: n.id, label: n.label || "Node" },
+                }));
+                edges = data.edges.map((ed) => ({
+                  data: { id: ed.id, source: ed.source, target: ed.target },
+                }));
+                collapsedNodes.clear();
+                if (data.collapsed && Array.isArray(data.collapsed)) {
+                  data.collapsed.forEach((cid) => collapsedNodes.add(cid));
+                }
+                if (!nodes.some((n) => n.data.id === "root")) {
+                  nodes.unshift({ data: { id: "root", label: "Root" } });
+                }
+                renderGraph();
+                setTimeout(() => {
+                  selectedNodeId = "root";
+                  cy.getElementById("root").select();
+                  updateSidePanel("root");
+                  fitGraph();
+                }, 100);
+              } else {
+                alert("Invalid JSON: need 'nodes' and 'edges' arrays.");
+              }
+            } catch (err) {
+              alert("Failed to parse JSON: " + err.message);
+            }
+          };
+          reader.readAsText(file);
+        }
+
+        function toggleDarkMode() {
+          document.body.classList.toggle("dark");
+        }
+
+        function handleKeyDown(e) {
+          const activeEl = document.activeElement;
+          if (
+            activeEl &&
+            (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA")
+          )
+            return;
+          switch (e.key) {
+            case "Enter":
+              e.preventDefault();
+              addChildToSelected();
+              break;
+            case "Delete":
+              e.preventDefault();
+              deleteSelectedNode();
+              break;
+            case "e":
+            case "E":
+              e.preventDefault();
+              editSelectedNode();
+              break;
+            default:
+              break;
+          }
+        }
+
+        function initCytoscape() {
+          cy = cytoscape({
+            container: document.getElementById("cy"),
+            elements: nodes.concat(edges),
+            style: [
+              {
+                selector: "node",
+                style: {
+                  "background-color": "#3b82f6",
+                  label: "data(label)",
+                  "text-valign": "center",
+                  color: "#ffffff",
+                  "font-size": "14px",
+                  "font-weight": "600",
+                  shape: "roundrectangle",
+                  "border-width": 2,
+                  "border-color": "#1e3a8a",
+                  padding: "10px",
+                  "text-wrap": "wrap",
+                },
+              },
+              {
+                selector: "edge",
+                style: {
+                  width: 2.5,
+                  "line-color": "#94a3b8",
+                  "target-arrow-color": "#94a3b8",
+                  "target-arrow-shape": "triangle",
+                  "curve-style": "bezier",
+                  "arrow-scale": 1.2,
+                  opacity: 0.8,
+                },
+              },
+              {
+                selector: ":selected",
+                style: {
+                  "background-color": "#f97316",
+                  "border-color": "#c2410c",
+                  "border-width": 4,
+                },
+              },
+            ],
+            layout: {
+              name: "dagre",
+              rankDir: "TB",
+              fit: true,
+              padding: 40,
+              animate: false,
+            },
+            minZoom: 0.2,
+            maxZoom: 4,
+            userPanningEnabled: true,
+            userZoomingEnabled: true,
+            autoungrabify: false,
+            autolock: false,
+          });
+
+          cy.ready(() => {
+            updateNodeStyles(cy);
+            cy.style().update();
+            if (cy.getElementById("root").length) {
+              cy.getElementById("root").select();
+              selectedNodeId = "root";
+              updateSidePanel("root");
+            }
+            applyCollapsedState();
+          });
+
+          cy.on("tap", "node", (ev) => {
+            const node = ev.target;
+            selectedNodeId = node.id();
+            updateSidePanel(selectedNodeId);
+            cy.nodes().unselect();
+            node.select();
+          });
+
+          cy.on("tap", (e) => {
+            if (e.target === cy) {
+              cy.nodes().unselect();
+              selectedNodeId = null;
+              updateSidePanel(null);
+            }
+          });
+        }
+
+        function bindUI() {
+          document
+            .getElementById("addNodeBtn")
+            .addEventListener("click", addChildToSelected);
+          document
+            .getElementById("editNodeBtn")
+            .addEventListener("click", editSelectedNode);
+          document
+            .getElementById("deleteNodeBtn")
+            .addEventListener("click", deleteSelectedNode);
+          document
+            .getElementById("connectBtn")
+            .addEventListener("click", initConnectMode);
+          document
+            .getElementById("collapseExpandBtn")
+            .addEventListener("click", toggleCollapseExpand);
+          document
+            .getElementById("autoLayoutBtn")
+            .addEventListener("click", applyAutoLayout);
+          document
+            .getElementById("fitGraphBtn")
+            .addEventListener("click", fitGraph);
+          document
+            .getElementById("resetZoomBtn")
+            .addEventListener("click", resetZoom);
+          document
+            .getElementById("darkModeToggle")
+            .addEventListener("click", toggleDarkMode);
+          document
+            .getElementById("exportBtn")
+            .addEventListener("click", exportGraph);
+          const importFileInput = document.getElementById("importFile");
+          importFileInput.addEventListener("change", (e) => {
+            if (e.target.files && e.target.files[0]) {
+              importGraph(e.target.files[0]);
+              importFileInput.value = "";
+            }
+          });
+          window.addEventListener("keydown", handleKeyDown);
+        }
+
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", () => {
+            initCytoscape();
+            bindUI();
+          });
+        } else {
+          initCytoscape();
+          bindUI();
+        }
+      })();
+    </script>
+  </body>
+</html>
